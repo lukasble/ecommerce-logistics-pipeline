@@ -1,13 +1,37 @@
 # Olist E-Commerce & Logistics ELT Pipeline
 
-An end-to-end containerized data engineering pipeline built with Docker, Apache Airflow, and Snowflake to ingest, transform, and serve the Brazilian E-Commerce dataset (olistbr/brazilian-ecommerce) using a Bronze -> Silver -> Gold medallion architecture.
+An end-to-end containerized data engineering pipeline built with Docker, Apache Airflow, Snowflake, and Power BI to ingest, transform, and serve the Brazilian E-Commerce dataset (`olistbr/brazilian-ecommerce`) using a Bronze -> Silver -> Gold medallion architecture.
 
-## Purpose
+## 1. Purpose
 
-Raw e-commerce and shipment exports span multiple CSV tables with inconsistent formatting, unstandardized types, and raw status/category values. The goal of this project is to turn those raw datasets into a clean star schema and reporting views inside Snowflake, orchestrated reproducibly via Airflow so runs can be triggered and monitored consistently.
+Raw e-commerce and shipment exports span multiple CSV tables with inconsistent formatting, unstandardized types, and raw status/category values. The goal of this project is to turn those raw datasets into a clean star schema and reporting views inside Snowflake, orchestrated reproducibly via Airflow and visualized in Power BI.
 
-## Architecture & Step-by-Step Pipeline
+## 2. Tech Stack
 
+- Orchestration: Apache Airflow (Docker Compose, local SQLite metadata DB backed by `./db`)
+- Data Warehouse: Snowflake (`ECOMMERCE_DB`, `COMPUTE_WH`)
+- Visualization & BI: Power BI Desktop
+- Language & Libraries: Python (`pandas`, `snowflake-connector-python`, Kaggle API), SQL
+- Local Development: Docker Desktop, WSL 2, PowerShell, VS Code
+
+## 3. Concepts & Architecture Overview
+
+### Medallion Architecture (Bronze, Silver, Gold)
+- **Bronze (Raw Staging):** Stores raw ingested source data as close to its original form as possible. Keeping raw data untouched preserves source fidelity, makes debugging easier, and lets you re-run transformations safely without re-downloading or guessing original field values.
+- **Silver (Cleaned Star Schema):** Standardizes data types, cleans values, translates categories, and organizes tables into a **star schema**—separating measurable events (**fact tables**, such as `FACT_ORDERS` and `FACT_ORDER_ITEMS`) from descriptive context (**dimension tables**, such as `DIM_CUSTOMERS`, `DIM_PRODUCTS`, `DIM_SELLERS`, `DIM_GEOLOCATION`, and `DIM_DATE`). This avoids repeating descriptive attributes and makes joins, filters, and aggregations straightforward.
+- **Gold (Business & Reporting Layer):** Provides curated, pre-aggregated views (`VW_MONTHLY_SALES_KPIS`, `VW_CATEGORY_PERFORMANCE`, and `VW_REGIONAL_LOGISTICS_PERFORMANCE`) tailored for BI tools like Power BI and ad-hoc querying, so business metrics are defined in one place rather than rebuilt inside every chart.
+
+### Local Stack vs. AWS Equivalents
+This project uses a local, modular stack rather than a single cloud provider's native suite:
+- **Local Docker + `./db` / `include/data`** instead of cloud object storage (such as **Amazon S3**) and container/compute services (such as **Amazon ECS** or **AWS Lambda**).
+- **Local Apache Airflow** instead of a managed cloud workflow service (such as **Amazon MWAA** or **AWS Step Functions**).
+- **Snowflake + Power BI Desktop** instead of an all-AWS analytics stack (such as **Amazon Redshift** + **Amazon QuickSight**).
+
+Keeping the runtime local with Docker Compose and `.env`-managed credentials keeps setup fast, transparent, and low-cost while following the same core data engineering patterns used in cloud environments.
+
+## 4. Step-by-Step Pipeline Walkthrough
+
+```text
 Kaggle API (9 CSVs)
         |
         v
@@ -15,28 +39,15 @@ Airflow DAG: olist_ecommerce_logistics_pipeline
   |-- 1. extract_load_bronze  --> Snowflake ECOMMERCE_DB.BRONZE (raw tables)
   |-- 2. transform_silver     --> Snowflake ECOMMERCE_DB.SILVER (star schema)
   +-- 3. transform_gold       --> Snowflake ECOMMERCE_DB.GOLD   (analytics views)
+```
 
-1. Extract & Load (include/scripts/extract_load_bronze.py -> BRONZE): Authenticates with Kaggle, downloads and extracts the Olist CSV files into include/data/olist, and loads all 9 raw datasets into ECOMMERCE_DB.BRONZE (CUSTOMERS, GEOLOCATION, ORDERS, ORDER_ITEMS, ORDER_PAYMENTS, ORDER_REVIEWS, PRODUCTS, SELLERS, and PRODUCT_CATEGORY_NAME_TRANSLATION).
-2. Transform to Star Schema (include/scripts/transform_silver_gold.py -> SILVER): Cleans raw fields, handles mixed numeric/string representations safely in Snowflake SQL, maps Portuguese product categories to English via translation data, generates a calendar table (DIM_DATE), and builds dimensional and fact tables (DIM_CUSTOMERS, DIM_PRODUCTS, DIM_SELLERS, DIM_GEOLOCATION, DIM_DATE, FACT_ORDERS, and FACT_ORDER_ITEMS).
-3. Publish Analytics Views (include/scripts/transform_silver_gold.py -> GOLD): Exposes aggregated SQL views (VW_MONTHLY_SALES_KPIS, VW_CATEGORY_PERFORMANCE, and VW_REGIONAL_LOGISTICS_PERFORMANCE) tailored for BI reporting and ad-hoc analysis.
-4. Orchestrate (dags/olist_pipeline_dag.py): Connects extract_load_bronze >> transform_silver >> transform_gold in Airflow with retry settings (retries=1, 1-minute retry delay) and catchup=False.
+1. **Extract & Load to Bronze (`include/scripts/extract_load_bronze.py`):** Authenticates via the Kaggle API, downloads and extracts the Olist CSV files into `include/data/olist`, and loads all 9 raw datasets (`CUSTOMERS`, `GEOLOCATION`, `ORDERS`, `ORDER_ITEMS`, `ORDER_PAYMENTS`, `ORDER_REVIEWS`, `PRODUCTS`, `SELLERS`, and `PRODUCT_CATEGORY_NAME_TRANSLATION`) into `ECOMMERCE_DB.BRONZE`.
+2. **Transform to Silver Star Schema (`include/scripts/transform_silver_gold.py`):** Cleans raw columns, safely handles mixed numeric/string representations in Snowflake SQL, maps Portuguese product categories to English, builds a date dimension (`DIM_DATE`), and populates the Silver dimension and fact tables in `ECOMMERCE_DB.SILVER`.
+3. **Publish Gold Analytics Views (`include/scripts/transform_silver_gold.py`):** Creates reporting views (`VW_MONTHLY_SALES_KPIS`, `VW_CATEGORY_PERFORMANCE`, and `VW_REGIONAL_LOGISTICS_PERFORMANCE`) in `ECOMMERCE_DB.GOLD` for downstream BI consumption.
+4. **Orchestrate in Airflow (`dags/olist_pipeline_dag.py`):** Runs `extract_load_bronze >> transform_silver >> transform_gold` with `catchup=False` and retry configuration (`retries=1`, 1-minute retry delay).
+5. **Visualize in Power BI (`powerbi/olist-dashboard.pbix`):** Connects Power BI Desktop to the `GOLD` views to build charts for monthly sales trends, product category performance, and regional delivery times.
 
-## Key Engineering Decisions & Why
-
-- Bronze / Silver / Gold Medallion Separation: Keeping raw ingested tables untouched in BRONZE preserves source fidelity and allows re-running transformations safely without re-downloading or guessing raw shapes, while SILVER enforces clean keys, types, and joins, and GOLD keeps reporting aggregations centralized rather than duplicated across BI reports.
-- Star Schema in SILVER: Separating FACT_ORDERS and FACT_ORDER_ITEMS from DIM_CUSTOMERS, DIM_PRODUCTS, DIM_SELLERS, DIM_GEOLOCATION, and DIM_DATE avoids repeating descriptive attributes and makes slicing order volume, revenue, product categories, and delivery performance straightforward.
-- Dockerized Airflow with Persistent ./db Bind Mount: Running Airflow in Docker keeps the environment consistent across runs, while bind-mounting ./db (alongside dags, include, logs, and plugins) preserves Airflow metadata and local edits across container restarts.
-- Idempotent Overwrites & CREATE OR REPLACE: Using table overwrites in BRONZE and CREATE OR REPLACE in SILVER and GOLD keeps repeated local/test runs predictable and self-healing at this dataset scale, with incremental MERGE logic left as a straightforward extension for larger datasets.
-- Environment Variables via .env: Storing Snowflake and Kaggle credentials in .env (with .env.example tracked in Git) keeps secrets out of source control and scripts.
-
-## Tech Stack
-
-- Orchestration: Apache Airflow (Docker Compose, local SQLite metadata DB backed by ./db)
-- Data Warehouse: Snowflake (ECOMMERCE_DB, COMPUTE_WH)
-- Language & Libraries: Python (pandas, snowflake-connector-python, Kaggle API), SQL
-- Local Development: Docker Desktop, WSL 2, PowerShell, VS Code
-
-## Repository Structure
+## 5. Repository Structure
 
 ```text
 ecommerce-logistics-pipeline/
@@ -57,20 +68,7 @@ ecommerce-logistics-pipeline/
 +-- README.md
 ```
 
-## Quickstart
-
-1. Configure environment variables:
-   Copy-Item .env.example .env
-   Fill in your Snowflake connection details and Kaggle credentials in .env.
-
-2. Start Airflow containers:
-   docker compose up -d
-
-3. Run the pipeline:
-   docker compose exec airflow-webserver airflow dags test olist_ecommerce_logistics_pipeline 2026-12-07
-   Or open http://localhost:8080 in your browser and trigger olist_ecommerce_logistics_pipeline from the Airflow UI.
-
 ## Results & Analysis
 
-- Regional Logistics (VW_REGIONAL_LOGISTICS_PERFORMANCE): Sao Paulo (SP) leads delivered order volume and revenue with faster average delivery times (~8.76 days) compared to states such as Rio de Janeiro (RJ, ~15.31 days) and Rio Grande do Sul (RS, ~15.30 days).
-- Monthly Sales & Categories (VW_MONTHLY_SALES_KPIS, VW_CATEGORY_PERFORMANCE): Additional summary metrics from the Gold views will be added here next.
+- **Regional Logistics (`VW_REGIONAL_LOGISTICS_PERFORMANCE`):** Sao Paulo (`SP`) leads delivered order volume and revenue with faster average delivery times (~8.76 days) compared to states such as Rio de Janeiro (`RJ`, ~15.31 days) and Rio Grande do Sul (`RS`, ~15.30 days).
+- **Monthly Sales & Categories (`VW_MONTHLY_SALES_KPIS`, `VW_CATEGORY_PERFORMANCE`):** Additional summary metrics and dashboard screenshots will be added here next.
