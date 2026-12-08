@@ -17,7 +17,7 @@ Raw e-commerce and shipment exports span multiple CSV tables with inconsistent f
 ## 3. Concepts & Architecture Overview
 
 ### The Dataset (Olist Brazilian E-Commerce)
-The pipeline ingests the public **Olist Brazilian E-Commerce dataset** (`olistbr/brazilian-ecommerce`), which covers roughly **100,000 orders placed between September 2016 and October 2018** across multiple marketplaces in Brazil. The source data is split across **9 relational CSV files** covering orders, order items, payments, customer reviews, products, sellers, customers, geolocation coordinates, and Portuguese-to-English product category translations.
+The pipeline uses the public **Olist Brazilian E-Commerce dataset** (`olistbr/brazilian-ecommerce`), which covers roughly **100,000 orders placed between September 2016 and October 2018** across multiple marketplaces in Brazil (extracted from Kaggle). The source data is split across **9 relational CSV files** covering orders, order items, payments, customer reviews, products, sellers, customers, geolocation coordinates, and Portuguese-to-English product category translations.
 
 ### Medallion Architecture (Bronze, Silver, Gold)
 - **Bronze (Raw Staging):** Stores raw ingested source data as close to its original form as possible. Keeping raw data untouched preserves source fidelity, makes debugging easier, and lets you re-run transformations safely without re-downloading or guessing original field values.
