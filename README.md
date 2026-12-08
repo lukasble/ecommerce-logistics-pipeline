@@ -46,15 +46,13 @@ ecommerce-logistics-pipeline/
 |   +-- scripts/
 |       |-- extract_load_bronze.py     # Downloads Olist dataset & loads BRONZE tables
 |       +-- transform_silver_gold.py   # Builds SILVER star schema & GOLD views
-|-- powerbi/
-|   +-- olist-dashboard.pbix           # Power BI report connected to GOLD views
 |-- screenshots/                       # Dashboard & pipeline screenshots for README
 |-- db/                                # Persistent Airflow SQLite metadata DB (gitignored)
 |-- logs/                              # Airflow task logs (gitignored)
-|-- plugins/                           # Airflow plugins folder
 |-- Dockerfile                         # Custom Airflow image with Python & connector deps
 |-- docker-compose.yaml                # Airflow services, env vars, and volume mounts
-|-- .env.example                       # Template for required environment variables
+|-- .env                               # Environment variables (not visible on GitHub for security reasons)
+|-- .env.example                       # Template for what the required environment variables file looks like
 |-- .gitignore                         # Ignores secrets, local data, logs, and DB files
 +-- README.md
 ```
