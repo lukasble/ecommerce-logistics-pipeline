@@ -20,6 +20,7 @@ Airflow DAG: olist_ecommerce_logistics_pipeline
 2. Transform to Star Schema (include/scripts/transform_silver_gold.py -> SILVER): Cleans raw fields, handles mixed numeric/string representations safely in Snowflake SQL, maps Portuguese product categories to English via translation data, generates a calendar table (DIM_DATE), and builds dimensional and fact tables (DIM_CUSTOMERS, DIM_PRODUCTS, DIM_SELLERS, DIM_GEOLOCATION, DIM_DATE, FACT_ORDERS, and FACT_ORDER_ITEMS).
 3. Publish Analytics Views (include/scripts/transform_silver_gold.py -> GOLD): Exposes aggregated SQL views (VW_MONTHLY_SALES_KPIS, VW_CATEGORY_PERFORMANCE, and VW_REGIONAL_LOGISTICS_PERFORMANCE) tailored for BI reporting and ad-hoc analysis.
 4. Orchestrate (dags/olist_pipeline_dag.py): Connects extract_load_bronze >> transform_silver >> transform_gold in Airflow with retry settings (retries=1, 1-minute retry delay) and catchup=False.
+
 ## Key Engineering Decisions & Why
 
 - Bronze / Silver / Gold Medallion Separation: Keeping raw ingested tables untouched in BRONZE preserves source fidelity and allows re-running transformations safely without re-downloading or guessing raw shapes, while SILVER enforces clean keys, types, and joins, and GOLD keeps reporting aggregations centralized rather than duplicated across BI reports.
@@ -37,6 +38,7 @@ Airflow DAG: olist_ecommerce_logistics_pipeline
 
 ## Repository Structure
 
+```text
 ecommerce-logistics-pipeline/
 |-- dags/
 |   +-- olist_pipeline_dag.py          # Airflow DAG defining Bronze -> Silver -> Gold tasks
@@ -44,6 +46,9 @@ ecommerce-logistics-pipeline/
 |   +-- scripts/
 |       |-- extract_load_bronze.py     # Downloads Olist dataset & loads BRONZE tables
 |       +-- transform_silver_gold.py   # Builds SILVER star schema & GOLD views
+|-- powerbi/
+|   +-- olist-dashboard.pbix           # Power BI report connected to GOLD views
+|-- screenshots/                       # Dashboard & pipeline screenshots for README
 |-- db/                                # Persistent Airflow SQLite metadata DB (gitignored)
 |-- logs/                              # Airflow task logs (gitignored)
 |-- plugins/                           # Airflow plugins folder
@@ -52,6 +57,7 @@ ecommerce-logistics-pipeline/
 |-- .env.example                       # Template for required environment variables
 |-- .gitignore                         # Ignores secrets, local data, logs, and DB files
 +-- README.md
+```
 
 ## Quickstart
 
